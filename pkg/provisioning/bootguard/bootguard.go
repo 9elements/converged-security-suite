@@ -1005,6 +1005,18 @@ func (b *BootGuard) BPMKeyMatchKMHash() (bool, error) {
 	return true, nil
 }
 
+// cbntTXTControlFlags returns the TXT control flags of a CBnT BPM. The TXT
+// element is optional and BPMs without one (e.g. from coreboot builds) parse
+// with a nil TXTE, so treat a missing element as one with all control flags
+// cleared: the defaults, under which the S-ACM extends the static PCRs and
+// the default memory scrubbing policy applies.
+func (b *BootGuard) cbntTXTControlFlags() bootpolicy.TXTControlFlags {
+	if b.VData.CBNTbpm.TXTE == nil {
+		return 0
+	}
+	return b.VData.CBNTbpm.TXTE.ControlFlags
+}
+
 // StrictSaneBPMSecurityProps verifies that BPM contains security properties more strictly
 func (b *BootGuard) StrictSaneBPMSecurityProps() (bool, []string, error) {
 	var warn []string
@@ -1025,7 +1037,7 @@ func (b *BootGuard) StrictSaneBPMSecurityProps() (bool, []string, error) {
 		if !bgFlags.TPMFailureLeavesHierarchiesEnabled() {
 			warn = append(warn, "tpm failure should lead to default measurements from PCR0 to PCR7")
 		}
-		txtFlags := b.VData.CBNTbpm.TXTE.ControlFlags
+		txtFlags := b.cbntTXTControlFlags()
 		if txtFlags.MemoryScrubbingPolicy() != bootpolicy.MemoryScrubbingPolicySACM {
 			warn = append(warn, "S-ACM memory scrubbing should be used over the BIOS")
 		}
@@ -1065,7 +1077,7 @@ func (b *BootGuard) SaneBPMSecurityProps() (bool, error) {
 		if b.VData.CBNTbpm.SE[0].PBETValue.PBETValue() == 0 {
 			return false, fmt.Errorf("firmware shall not allowed to run infinitely after incident happened")
 		}
-		txtFlags := b.VData.CBNTbpm.TXTE.ControlFlags
+		txtFlags := b.cbntTXTControlFlags()
 		if !txtFlags.IsSACMRequestedToExtendStaticPCRs() {
 			return false, fmt.Errorf("S-ACM shall always extend static PCRs")
 		}
